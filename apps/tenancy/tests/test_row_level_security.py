@@ -1,41 +1,18 @@
-import uuid
-from collections.abc import Callable
-
 import pytest
 from django.conf import settings
-from django.db import DatabaseError, connection, transaction
+from django.db import DatabaseError, transaction
 from django.urls import reverse
-from psycopg import sql
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Membership, Role
 from apps.accounts.tests.factories import DEFAULT_PASSWORD, MembershipFactory, UserFactory
+from apps.conftest import SwitchRole
 from apps.tenancy.database import apply_database_scope
 from apps.tenancy.models import Campus, Organisation, Province
 from apps.tenancy.tests.factories import CampusFactory
 
 pytestmark = pytest.mark.django_db
-
-SwitchRole = Callable[[], None]
-
-
-@pytest.fixture
-def as_application_role() -> SwitchRole:
-    def switch() -> None:
-        role = sql.Identifier(f"rls_probe_{uuid.uuid4().hex[:12]}")
-        statements = (
-            sql.SQL("CREATE ROLE {} NOLOGIN NOSUPERUSER NOBYPASSRLS").format(role),
-            sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role),
-            sql.SQL("GRANT ALL ON ALL TABLES IN SCHEMA public TO {}").format(role),
-            sql.SQL("GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO {}").format(role),
-            sql.SQL("SET LOCAL ROLE {}").format(role),
-        )
-        with connection.cursor() as cursor:
-            for statement in statements:
-                cursor.execute(statement)
-
-    return switch
 
 
 @pytest.fixture
