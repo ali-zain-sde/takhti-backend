@@ -33,6 +33,7 @@ jobs:
     env:
       DJANGO_SECRET_KEY: ci-secret-key
       DATABASE_URL: postgres://takhti:takhti@localhost:5432/takhti
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v5
 
