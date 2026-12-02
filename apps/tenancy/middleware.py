@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from uuid import UUID
 
+import structlog
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from rest_framework.exceptions import APIException
@@ -28,10 +29,14 @@ class TenantMiddleware:
             return self.get_response(request)
         is_system = user.is_staff and request.path.startswith(reverse("admin:index"))
         apply_database_scope(user_id=user.pk, is_system=is_system)
+        structlog.contextvars.bind_contextvars(user_id=str(user.pk))
         try:
             resolution = UNRESOLVED if is_system else self._resolve(request, user.pk)
             attach_resolution(request, resolution)
             if resolution.tenant is not None:
+                structlog.contextvars.bind_contextvars(
+                    organisation_id=str(resolution.tenant.organisation_id)
+                )
                 apply_database_scope(
                     user_id=user.pk, organisation_id=resolution.tenant.organisation_id
                 )
