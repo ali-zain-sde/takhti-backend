@@ -18,6 +18,14 @@ uv run python manage.py runserver
 
 API docs are served at `http://localhost:8000/api/docs/`.
 
+Background jobs run on Celery with Redis as the broker:
+
+```bash
+uv run celery -A config worker --loglevel=INFO
+```
+
+Tasks that act on one school use `apps.tenancy.tasks.TenantTask` and are called with an `organisation_id` keyword, so they run inside that tenant's managers and row-level security scope.
+
 ## Tenant isolation
 
 Every request runs inside one organisation, chosen by the `X-Organisation` header (or the user's only organisation) and optionally narrowed by `X-Campus`.
