@@ -35,3 +35,13 @@ def _request_metadata() -> dict[str, str]:
     if context.ip_address:
         metadata["ip_address"] = context.ip_address
     return metadata
+
+
+def changed_fields(
+    before: Mapping[str, object], after: Mapping[str, object]
+) -> dict[str, list[object]]:
+    return {
+        field: [before.get(field), value]
+        for field, value in after.items()
+        if before.get(field) != value
+    }
