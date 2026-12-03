@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
@@ -52,7 +53,8 @@ def _flatten(detail: object, prefix: str = "") -> FieldErrors:
     if isinstance(detail, Mapping):
         errors: FieldErrors = {}
         for field, nested in detail.items():
-            errors.update(_flatten(nested, f"{prefix}.{field}" if prefix else str(field)))
+            name = "non_field_errors" if field == NON_FIELD_ERRORS else str(field)
+            errors.update(_flatten(nested, f"{prefix}.{name}" if prefix else name))
         return errors
     if isinstance(detail, Sequence) and not isinstance(detail, str):
         if all(isinstance(item, str) for item in detail):

@@ -57,6 +57,18 @@ def test_django_validation_errors_from_services_become_bad_requests() -> None:
     }
 
 
+def test_model_wide_validation_errors_are_non_field_errors() -> None:
+    _, body = handle(DjangoValidationError({"__all__": ["Overlaps another session."]}))
+
+    assert body == {
+        "error": {
+            "code": "validation_error",
+            "message": "Some fields need attention.",
+            "field_errors": {"non_field_errors": ["Overlaps another session."]},
+        }
+    }
+
+
 def test_django_validation_errors_without_fields_are_non_field_errors() -> None:
     _, body = handle(DjangoValidationError("Organisation is inactive."))
 
