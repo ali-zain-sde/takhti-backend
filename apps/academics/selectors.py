@@ -1,6 +1,7 @@
-from django.db.models import QuerySet
+from django.db.models import Prefetch, QuerySet
 
-from apps.academics.models import AcademicSession
+from apps.academics.models import AcademicSession, ClassSubject, SchoolClass, Section
+from apps.tenancy.models import Campus
 
 
 def academic_sessions() -> QuerySet[AcademicSession]:
@@ -9,3 +10,17 @@ def academic_sessions() -> QuerySet[AcademicSession]:
 
 def current_academic_session() -> AcademicSession | None:
     return AcademicSession.objects.filter(is_current=True).first()
+
+
+def class_structure(*, campus: Campus) -> QuerySet[SchoolClass]:
+    return (
+        SchoolClass.objects.filter(campus=campus)
+        .order_by("position", "name")
+        .prefetch_related(
+            Prefetch("sections", queryset=Section.objects.order_by("name")),
+            Prefetch(
+                "class_subjects",
+                queryset=ClassSubject.objects.select_related("subject").order_by("subject__name"),
+            ),
+        )
+    )
