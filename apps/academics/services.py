@@ -1,11 +1,15 @@
 from datetime import date
+from string import ascii_uppercase
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Max
+from django.utils.translation import gettext_lazy as _
 
-from apps.academics.models import AcademicSession
+from apps.academics.models import AcademicSession, SchoolClass, Section, Stage
 from apps.accounts.models import User
 from apps.audit.services import changed_fields, record_event
-from apps.tenancy.models import Organisation
+from apps.tenancy.models import Campus, Organisation
 
 
 def session_name(starts_on: date, ends_on: date) -> str:
@@ -99,3 +103,128 @@ def _snapshot(session: AcademicSession) -> dict[str, object]:
         "starts_on": session.starts_on.isoformat(),
         "ends_on": session.ends_on.isoformat(),
     }
+
+
+POSITION_STEP = 10
+
+
+@transaction.atomic
+def create_class(
+    *, campus: Campus, name: str, stage: Stage, actor: User | None = None
+) -> SchoolClass:
+    highest = SchoolClass.unscoped.filter(campus=campus).aggregate(highest=Max("position"))
+    school_class = SchoolClass(
+        organisation_id=campus.organisation_id,
+        campus=campus,
+        name=name.strip(),
+        stage=stage,
+        position=(highest["highest"] or 0) + POSITION_STEP,
+    )
+    school_class.full_clean()
+    school_class.save()
+    record_event(
+        action="class.created",
+        actor=actor,
+        organisation_id=campus.organisation_id,
+        target=school_class,
+        changes={"name": [None, school_class.name], "stage": [None, stage]},
+    )
+    return school_class
+
+
+@transaction.atomic
+def rename_class(*, school_class: SchoolClass, name: str, actor: User | None = None) -> SchoolClass:
+    changes = changed_fields({"name": school_class.name}, {"name": name.strip()})
+    if not changes:
+        return school_class
+    school_class.name = name.strip()
+    school_class.full_clean()
+    school_class.save(update_fields=("name", "updated_at"))
+    record_event(
+        action="class.updated",
+        actor=actor,
+        organisation_id=school_class.organisation_id,
+        target=school_class,
+        changes=changes,
+    )
+    return school_class
+
+
+@transaction.atomic
+def delete_class(*, school_class: SchoolClass, actor: User | None = None) -> None:
+    record_event(
+        action="class.deleted",
+        actor=actor,
+        organisation_id=school_class.organisation_id,
+        target=school_class,
+        changes={
+            "name": [school_class.name, None],
+            "sections": [list(school_class.sections.values_list("name", flat=True)), None],
+        },
+    )
+    school_class.delete()
+
+
+@transaction.atomic
+def add_section(*, school_class: SchoolClass, name: str = "", actor: User | None = None) -> Section:
+    section = Section(
+        organisation_id=school_class.organisation_id,
+        school_class=school_class,
+        name=name.strip() or next_section_name(school_class),
+    )
+    section.full_clean()
+    section.save()
+    record_event(
+        action="section.created",
+        actor=actor,
+        organisation_id=school_class.organisation_id,
+        target=section,
+        changes={"class": [None, school_class.name], "name": [None, section.name]},
+    )
+    return section
+
+
+@transaction.atomic
+def update_section(
+    *, section: Section, name: str, capacity: int | None, actor: User | None = None
+) -> Section:
+    changes = changed_fields(
+        {"name": section.name, "capacity": section.capacity},
+        {"name": name.strip(), "capacity": capacity},
+    )
+    if not changes:
+        return section
+    section.name = name.strip()
+    section.capacity = capacity
+    section.full_clean()
+    section.save(update_fields=("name", "capacity", "updated_at"))
+    record_event(
+        action="section.updated",
+        actor=actor,
+        organisation_id=section.organisation_id,
+        target=section,
+        changes=changes,
+    )
+    return section
+
+
+@transaction.atomic
+def remove_section(*, section: Section, actor: User | None = None) -> None:
+    record_event(
+        action="section.deleted",
+        actor=actor,
+        organisation_id=section.organisation_id,
+        target=section,
+        changes={"class": [section.school_class.name, None], "name": [section.name, None]},
+    )
+    section.delete()
+
+
+def next_section_name(school_class: SchoolClass) -> str:
+    taken = set(Section.unscoped.filter(school_class=school_class).values_list("name", flat=True))
+    for letter in ascii_uppercase:
+        if letter not in taken:
+            return letter
+    raise ValidationError(
+        {"name": _("Give the new section a name.")}, code="section_letters_exhausted"
+    )
