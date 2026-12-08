@@ -10,6 +10,7 @@ dependencies = [
     "djangorestframework>=3.18.3",
     "drf-spectacular>=0.30.0",
     "gunicorn>=27.0.1",
+    "openpyxl>=3.1.5",
     "psycopg[binary]>=3.3.9",
     "sentry-sdk>=3.0.2",
     "structlog>=26.1.0",
@@ -26,6 +27,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "ruff>=0.17.6",
+    "types-openpyxl>=3.1.5.20261204",
 ]
 
 [tool.ruff]
@@ -41,7 +43,7 @@ select = [
 ignore = ["PLR0913", "EM101", "EM102", "ARG002"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001"]
+"**/tests/**" = ["S101", "S105", "S106", "PLR2004", "ARG001", "RUF001"]
 "**/admin.py" = ["RUF012"]
 "**/receivers.py" = ["ARG001"]
 
