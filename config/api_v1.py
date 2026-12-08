@@ -5,4 +5,5 @@ urlpatterns = [
     path("", include("apps.accounts.api.urls")),
     path("", include("apps.academics.api.urls")),
     path("", include("apps.onboarding.api.urls")),
+    path("", include("apps.imports.api.urls")),
 ]
