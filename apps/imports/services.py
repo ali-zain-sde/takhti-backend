@@ -97,7 +97,7 @@ def error_report_csv(batch: ImportBatch) -> str:
     for row_number, errors in sorted(batch.row_errors.items(), key=lambda item: int(item[0])):
         cells = batch.rows[int(row_number) - 2]
         summary = "; ".join(
-            f"{_FIELD_NAMES[key].label}: {message}" for key, message in errors.items()
+            f"{field.label}: {errors[field.key]}" for field in STUDENT_FIELDS if field.key in errors
         )
         writer.writerow([_safe_cell(cell) for cell in [*cells, summary]])
     return "\ufeff" + buffer.getvalue()
