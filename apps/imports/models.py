@@ -13,6 +13,7 @@ class ImportKind(models.TextChoices):
 
 class ImportStatus(models.TextChoices):
     UPLOADED = "uploaded", _("Uploaded")
+    VALIDATED = "validated", _("Validated")
 
 
 class ImportBatch(BaseModel):
@@ -39,6 +40,8 @@ class ImportBatch(BaseModel):
     rows = models.JSONField(_("rows"), default=list)
     column_mapping = models.JSONField(_("column mapping"), default=list)
     row_count = models.PositiveIntegerField(_("row count"))
+    valid_row_count = models.PositiveIntegerField(_("valid row count"), default=0)
+    row_errors = models.JSONField(_("row errors"), default=dict)
 
     unscoped = models.Manager["ImportBatch"]()
     objects = TenantManager["ImportBatch"](tenant_field="organisation_id")

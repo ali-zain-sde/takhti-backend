@@ -157,6 +157,7 @@ SPECTACULAR_SETTINGS = {
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "ENUM_NAME_OVERRIDES": {
         "StageEnum": "apps.academics.models.Stage",
+        "ImportStatusEnum": "apps.imports.models.ImportStatus",
     },
 }
 

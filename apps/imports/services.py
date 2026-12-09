@@ -1,13 +1,20 @@
+import csv
+import io
+from collections.abc import Mapping
 from dataclasses import asdict
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 
+from apps.academics.models import SchoolClass
 from apps.accounts.models import User
 from apps.audit.services import record_event
 from apps.imports.fields import STUDENT_FIELDS
 from apps.imports.matching import suggest_mapping
 from apps.imports.models import ImportBatch, ImportKind, ImportStatus
 from apps.imports.parsing import parse_table
+from apps.imports.validation import ClassOption, validate_rows
 from apps.tenancy.models import Campus
 
 
@@ -36,3 +43,106 @@ def upload_student_import(
         changes={"file_name": [None, batch.file_name], "row_count": [None, batch.row_count]},
     )
     return batch
+
+
+_FIELD_NAMES = {field.key: field for field in STUDENT_FIELDS}
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
+
+
+@transaction.atomic
+def validate_student_import(
+    *, batch: ImportBatch, mapping: Mapping[str, int | None], actor: User | None = None
+) -> ImportBatch:
+    columns = {key: column for key, column in mapping.items() if column is not None}
+    _check_mapping(batch, columns)
+    results = validate_rows(batch.rows, columns, _class_options(batch))
+    suggested = {entry["column"]: entry for entry in batch.column_mapping}
+    chosen = {column: key for key, column in columns.items()}
+    batch.column_mapping = [
+        {
+            "column": column,
+            "header": header,
+            "field": chosen.get(column),
+            "confidence": _confidence(suggested.get(column, {}), chosen.get(column)),
+        }
+        for column, header in enumerate(batch.headers)
+    ]
+    batch.row_errors = {
+        str(result.row_number): {key: str(message) for key, message in result.errors.items()}
+        for result in results
+        if not result.is_valid
+    }
+    batch.valid_row_count = sum(result.is_valid for result in results)
+    batch.status = ImportStatus.VALIDATED
+    batch.save(
+        update_fields=("column_mapping", "row_errors", "valid_row_count", "status", "updated_at")
+    )
+    record_event(
+        action="import.validated",
+        actor=actor,
+        organisation_id=batch.organisation_id,
+        target=batch,
+        changes={
+            "valid_rows": [None, batch.valid_row_count],
+            "invalid_rows": [None, len(batch.row_errors)],
+        },
+    )
+    return batch
+
+
+def error_report_csv(batch: ImportBatch) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow([*batch.headers, str(_("Errors"))])
+    for row_number, errors in sorted(batch.row_errors.items(), key=lambda item: int(item[0])):
+        cells = batch.rows[int(row_number) - 2]
+        summary = "; ".join(
+            f"{_FIELD_NAMES[key].label}: {message}" for key, message in errors.items()
+        )
+        writer.writerow([_safe_cell(cell) for cell in [*cells, summary]])
+    return "\ufeff" + buffer.getvalue()
+
+
+def _check_mapping(batch: ImportBatch, columns: Mapping[str, int]) -> None:
+    unknown = sorted(set(columns) - set(_FIELD_NAMES))
+    if unknown:
+        raise ValidationError(
+            {"mapping": _("Unknown fields: %(fields)s.") % {"fields": ", ".join(unknown)}},
+            code="unknown_field",
+        )
+    if any(column < 0 or column >= len(batch.headers) for column in columns.values()):
+        raise ValidationError({"mapping": _("A column does not exist in the file.")})
+    if len(set(columns.values())) != len(columns):
+        raise ValidationError({"mapping": _("Each column can only be used for one field.")})
+    missing = [
+        str(field.label) for field in STUDENT_FIELDS if field.required and field.key not in columns
+    ]
+    if missing:
+        raise ValidationError(
+            {"mapping": _("Choose columns for: %(fields)s.") % {"fields": ", ".join(missing)}},
+            code="mapping_incomplete",
+        )
+
+
+def _class_options(batch: ImportBatch) -> list[ClassOption]:
+    classes = SchoolClass.unscoped.filter(campus=batch.campus).prefetch_related("sections")
+    return [
+        ClassOption(
+            name=school_class.name,
+            sections=tuple(section.name for section in school_class.sections.all()),
+        )
+        for school_class in classes
+    ]
+
+
+def _confidence(suggestion: Mapping[str, object], field: str | None) -> float:
+    if field is None:
+        return 0.0
+    if suggestion.get("field") == field:
+        value = suggestion.get("confidence", 1.0)
+        return float(value) if isinstance(value, int | float) else 1.0
+    return 1.0
+
+
+def _safe_cell(value: str) -> str:
+    return f"'{value}" if value.startswith(_FORMULA_PREFIXES) else value

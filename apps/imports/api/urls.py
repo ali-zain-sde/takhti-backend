@@ -1,10 +1,21 @@
 from django.urls import path
 
-from apps.imports.api.views import ImportBatchView, StudentImportUploadView
+from apps.imports.api.views import (
+    ImportBatchView,
+    ImportErrorReportView,
+    ImportValidationView,
+    StudentImportUploadView,
+)
 
 app_name = "imports"
 
 urlpatterns = [
     path("imports/students/", StudentImportUploadView.as_view(), name="student-upload"),
     path("imports/<uuid:batch_id>/", ImportBatchView.as_view(), name="batch"),
+    path(
+        "imports/<uuid:batch_id>/validation/",
+        ImportValidationView.as_view(),
+        name="validation",
+    ),
+    path("imports/<uuid:batch_id>/errors.csv", ImportErrorReportView.as_view(), name="errors"),
 ]
