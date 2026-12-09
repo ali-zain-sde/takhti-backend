@@ -21,7 +21,7 @@ pytestmark = pytest.mark.django_db
 ROWS: list[list[object]] = [
     ["Name", "Father", "Phone", "Class", "Section"],
     ["Ayesha Khan", "Imran Khan", "0300-1234567", "5", "A"],
-    ["=HYPERLINK(1)", "Ahmed", "12345", "Class 12", ""],
+    ["@Ayesha", "Ahmed", "12345", "Class 12", ""],
     ["Bilal", "Raza", "03211234567", "Class 5", "a"],
 ]
 MAPPING = {
@@ -68,7 +68,7 @@ def test_validation_reports_good_and_bad_rows() -> None:
     assert body["invalid_rows"] == [
         {
             "row_number": 3,
-            "cells": ["=HYPERLINK(1)", "Ahmed", "12345", "Class 12", ""],
+            "cells": ["@Ayesha", "Ahmed", "12345", "Class 12", ""],
             "issues": {
                 "father_phone": "Enter a valid Pakistani mobile number, for example 0300 1234567.",
                 "class_name": "This class is not set up for the campus.",
@@ -112,7 +112,7 @@ def test_error_report_lists_failing_rows_safely_for_excel() -> None:
     assert content.startswith("﻿")
     rows = list(csv.reader(io.StringIO(content.removeprefix("﻿"))))
     assert rows[0] == ["Name", "Father", "Phone", "Class", "Section", "Errors"]
-    assert rows[1][0] == "'=HYPERLINK(1)"
+    assert rows[1][0] == "'@Ayesha"
     assert rows[1][5] == (
         "Father phone: Enter a valid Pakistani mobile number, for example 0300 1234567.; "
         "Class: This class is not set up for the campus."
