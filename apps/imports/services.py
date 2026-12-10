@@ -7,14 +7,15 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
-from apps.academics.models import SchoolClass
 from apps.accounts.models import User
 from apps.audit.services import record_event
 from apps.imports.fields import STUDENT_FIELDS
 from apps.imports.matching import suggest_mapping
 from apps.imports.models import ImportBatch, ImportKind, ImportStatus
 from apps.imports.parsing import parse_table
-from apps.imports.validation import ClassOption, validate_rows
+from apps.imports.structure import class_options
+from apps.imports.tasks import commit_student_import
+from apps.imports.validation import validate_rows
 from apps.tenancy.models import Campus
 
 
@@ -55,7 +56,7 @@ def validate_student_import(
 ) -> ImportBatch:
     columns = {key: column for key, column in mapping.items() if column is not None}
     _check_mapping(batch, columns)
-    results = validate_rows(batch.rows, columns, _class_options(batch))
+    results = validate_rows(batch.rows, columns, class_options(batch))
     suggested = {entry["column"]: entry for entry in batch.column_mapping}
     chosen = {column: key for key, column in columns.items()}
     batch.column_mapping = [
@@ -124,17 +125,6 @@ def _check_mapping(batch: ImportBatch, columns: Mapping[str, int]) -> None:
         )
 
 
-def _class_options(batch: ImportBatch) -> list[ClassOption]:
-    classes = SchoolClass.unscoped.filter(campus=batch.campus).prefetch_related("sections")
-    return [
-        ClassOption(
-            name=school_class.name,
-            sections=tuple(section.name for section in school_class.sections.all()),
-        )
-        for school_class in classes
-    ]
-
-
 def _confidence(suggestion: Mapping[str, object], field: str | None) -> float:
     if field is None:
         return 0.0
@@ -146,3 +136,27 @@ def _confidence(suggestion: Mapping[str, object], field: str | None) -> float:
 
 def _safe_cell(value: str) -> str:
     return f"'{value}" if value.startswith(_FORMULA_PREFIXES) else value
+
+
+@transaction.atomic
+def queue_student_import(*, batch: ImportBatch, actor: User | None = None) -> ImportBatch:
+    if batch.status not in (ImportStatus.VALIDATED, ImportStatus.FAILED):
+        raise ValidationError(_("Check the rows before importing."), code="not_validated")
+    if batch.valid_row_count == 0:
+        raise ValidationError(_("There are no rows ready to import."), code="nothing_to_import")
+    batch.status = ImportStatus.QUEUED
+    batch.failure_reason = ""
+    batch.save(update_fields=("status", "failure_reason", "updated_at"))
+    record_event(
+        action="import.queued",
+        actor=actor,
+        organisation_id=batch.organisation_id,
+        target=batch,
+        changes={"valid_rows": [None, batch.valid_row_count]},
+    )
+    transaction.on_commit(
+        lambda: commit_student_import.delay(
+            str(batch.pk), organisation_id=str(batch.organisation_id)
+        )
+    )
+    return batch

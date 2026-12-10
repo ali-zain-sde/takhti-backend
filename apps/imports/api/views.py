@@ -15,6 +15,7 @@ from apps.accounts.permissions import CanManageSchool
 from apps.core.api.serializers import ErrorResponseSerializer
 from apps.imports.api.serializers import (
     ImportBatchSerializer,
+    ImportProgressSerializer,
     ImportUploadSerializer,
     ImportValidationInputSerializer,
     ImportValidationSerializer,
@@ -22,6 +23,7 @@ from apps.imports.api.serializers import (
 from apps.imports.models import ImportBatch
 from apps.imports.services import (
     error_report_csv,
+    queue_student_import,
     upload_student_import,
     validate_student_import,
 )
@@ -112,3 +114,36 @@ class ImportErrorReportView(APIView):
         response = HttpResponse(error_report_csv(batch), content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="import-errors.csv"'
         return response
+
+
+class ImportCommitView(APIView):
+    permission_classes = (CanManageSchool,)
+
+    @extend_schema(
+        operation_id="imports_commit",
+        parameters=TENANT_PARAMETERS,
+        request=None,
+        responses={202: ImportProgressSerializer, 404: ErrorResponseSerializer, **ERRORS},
+        tags=["imports"],
+    )
+    def post(self, request: Request, batch_id: UUID) -> Response:
+        batch = queue_student_import(
+            batch=get_object_or_404(ImportBatch.objects.all(), pk=batch_id),
+            actor=current_user(request),
+        )
+        batch.refresh_from_db()
+        return Response(ImportProgressSerializer(batch).data, status=status.HTTP_202_ACCEPTED)
+
+
+class ImportProgressView(APIView):
+    permission_classes = (CanManageSchool,)
+
+    @extend_schema(
+        operation_id="imports_progress",
+        parameters=TENANT_PARAMETERS,
+        responses={200: ImportProgressSerializer, 404: ErrorResponseSerializer, **ERRORS},
+        tags=["imports"],
+    )
+    def get(self, request: Request, batch_id: UUID) -> Response:
+        batch = get_object_or_404(ImportBatch.objects.all(), pk=batch_id)
+        return Response(ImportProgressSerializer(batch).data)
