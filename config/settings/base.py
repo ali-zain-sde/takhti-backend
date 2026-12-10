@@ -40,6 +40,7 @@ LOCAL_APPS = [
     "apps.audit",
     "apps.academics",
     "apps.onboarding",
+    "apps.students",
     "apps.imports",
 ]
 
