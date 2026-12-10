@@ -2,7 +2,9 @@ from django.urls import path
 
 from apps.imports.api.views import (
     ImportBatchView,
+    ImportCommitView,
     ImportErrorReportView,
+    ImportProgressView,
     ImportValidationView,
     StudentImportUploadView,
 )
@@ -17,5 +19,7 @@ urlpatterns = [
         ImportValidationView.as_view(),
         name="validation",
     ),
+    path("imports/<uuid:batch_id>/commit/", ImportCommitView.as_view(), name="commit"),
+    path("imports/<uuid:batch_id>/progress/", ImportProgressView.as_view(), name="progress"),
     path("imports/<uuid:batch_id>/errors.csv", ImportErrorReportView.as_view(), name="errors"),
 ]

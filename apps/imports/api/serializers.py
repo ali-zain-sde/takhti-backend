@@ -110,3 +110,19 @@ class ImportValidationSerializer(serializers.ModelSerializer[ImportBatch]):
             }
             for number in numbers
         ]
+
+
+class ImportProgressSerializer(serializers.ModelSerializer[ImportBatch]):
+    class Meta:
+        model = ImportBatch
+        fields = (
+            "id",
+            "status",
+            "row_count",
+            "valid_row_count",
+            "processed_rows",
+            "created_students",
+            "skipped_rows",
+            "failure_reason",
+        )
+        read_only_fields = fields

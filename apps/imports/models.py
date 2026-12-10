@@ -14,6 +14,10 @@ class ImportKind(models.TextChoices):
 class ImportStatus(models.TextChoices):
     UPLOADED = "uploaded", _("Uploaded")
     VALIDATED = "validated", _("Validated")
+    QUEUED = "queued", _("Queued")
+    COMMITTING = "committing", _("Importing")
+    COMPLETED = "completed", _("Completed")
+    FAILED = "failed", _("Failed")
 
 
 class ImportBatch(BaseModel):
@@ -42,6 +46,10 @@ class ImportBatch(BaseModel):
     row_count = models.PositiveIntegerField(_("row count"))
     valid_row_count = models.PositiveIntegerField(_("valid row count"), default=0)
     row_errors = models.JSONField(_("row errors"), default=dict)
+    processed_rows = models.PositiveIntegerField(_("processed rows"), default=0)
+    created_students = models.PositiveIntegerField(_("created students"), default=0)
+    skipped_rows = models.PositiveIntegerField(_("skipped rows"), default=0)
+    failure_reason = models.CharField(_("failure reason"), max_length=255, blank=True)
 
     unscoped = models.Manager["ImportBatch"]()
     objects = TenantManager["ImportBatch"](tenant_field="organisation_id")
