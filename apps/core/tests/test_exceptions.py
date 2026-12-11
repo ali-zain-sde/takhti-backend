@@ -110,3 +110,11 @@ def test_custom_codes_on_api_exceptions_are_preserved() -> None:
 
 def test_unhandled_exceptions_are_left_to_django() -> None:
     assert api_exception_handler(RuntimeError("boom"), {}) is None
+
+
+def test_django_permission_denied_keeps_its_message() -> None:
+    _, body = handle(DjangoPermissionDenied("Only an owner can manage admins."))
+
+    assert body == {
+        "error": {"code": "permission_denied", "message": "Only an owner can manage admins."}
+    }
