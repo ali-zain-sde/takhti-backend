@@ -3,6 +3,8 @@ from .base import env
 
 DEBUG = False
 
+FRONTEND_URL = env.str("FRONTEND_URL")
+
 MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")  # noqa: F405
 STORAGES["staticfiles"] = {  # noqa: F405
     "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",

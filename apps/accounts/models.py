@@ -112,3 +112,88 @@ class Membership(BaseModel):
                 {"campus": _("Owners have access to the whole organisation.")},
                 code="owner_scoped_to_campus",
             )
+
+
+ASSIGNABLE_ROLES = frozenset({Role.ADMIN, Role.ACCOUNTANT, Role.TEACHER})
+
+
+class StaffInvite(BaseModel):
+    organisation = models.ForeignKey(
+        Organisation,
+        on_delete=models.PROTECT,
+        related_name="staff_invites",
+        verbose_name=_("organisation"),
+    )
+    campus = models.ForeignKey(
+        Campus,
+        on_delete=models.PROTECT,
+        related_name="staff_invites",
+        null=True,
+        blank=True,
+        verbose_name=_("campus"),
+    )
+    phone = PakistaniMobileField(_("phone"))
+    full_name = models.CharField(_("full name"), max_length=150)
+    role = models.CharField(_("role"), max_length=16, choices=Role.choices)
+    token_hash = models.CharField(_("token hash"), max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField(_("expires at"))
+    invited_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="+", verbose_name=_("invited by")
+    )
+    accepted_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name=_("accepted by"),
+    )
+    accepted_at = models.DateTimeField(_("accepted at"), null=True, blank=True)
+    revoked_at = models.DateTimeField(_("revoked at"), null=True, blank=True)
+
+    unscoped = models.Manager["StaffInvite"]()
+    objects = TenantManager["StaffInvite"](tenant_field="organisation_id")
+
+    class Meta:
+        default_manager_name = "unscoped"
+        verbose_name = _("staff invite")
+        verbose_name_plural = _("staff invites")
+        ordering = ("-created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("organisation", "phone"),
+                condition=models.Q(accepted_at__isnull=True, revoked_at__isnull=True),
+                name="accounts_staffinvite_one_open_per_phone",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(role__in=sorted(ASSIGNABLE_ROLES)),
+                name="accounts_staffinvite_role_assignable",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(phone__regex=PAKISTANI_MOBILE_PATTERN),
+                name="accounts_staffinvite_phone_format",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(full_name=""),
+                name="accounts_staffinvite_full_name_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(accepted_at__isnull=True) | models.Q(revoked_at__isnull=True),
+                name="accounts_staffinvite_accepted_or_revoked",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(accepted_at__isnull=True, accepted_by__isnull=True)
+                | models.Q(accepted_at__isnull=False, accepted_by__isnull=False),
+                name="accounts_staffinvite_acceptance_complete",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.full_name} · {self.get_role_display()}"
+
+    def clean(self) -> None:
+        if self.campus is not None and self.campus.organisation_id != self.organisation_id:
+            raise ValidationError(
+                {"campus": _("The campus must belong to the invite's organisation.")},
+                code="campus_outside_organisation",
+            )

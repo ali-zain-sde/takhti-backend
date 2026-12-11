@@ -22,6 +22,7 @@ RUN DJANGO_SETTINGS_MODULE=config.settings.production \
     DJANGO_SECRET_KEY=collectstatic \
     DATABASE_URL=sqlite:///:memory: \
     REDIS_URL=redis://localhost:6379/0 \
+    FRONTEND_URL=http://localhost:5173 \
     .venv/bin/python manage.py collectstatic --noinput
 
 
