@@ -178,7 +178,7 @@ def accept_staff_invite(*, token: str, password: str) -> User:
         raise _invalid_invitation()
     with transaction_database_scope(user_id=None, organisation_id=organisation_id):
         invite = (
-            StaffInvite.unscoped.select_for_update()
+            StaffInvite.unscoped.select_for_update(of=("self",))
             .select_related("organisation", "campus")
             .get(token_hash=hash_invite_token(token))
         )
