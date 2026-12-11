@@ -144,6 +144,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.core.api.exceptions.api_exception_handler",
     "DEFAULT_THROTTLE_RATES": {
         "login": env.str("LOGIN_THROTTLE_RATE", default="10/minute"),
+        "invitation": env.str("INVITATION_THROTTLE_RATE", default="10/minute"),
     },
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
@@ -159,8 +160,12 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "StageEnum": "apps.academics.models.Stage",
         "ImportStatusEnum": "apps.imports.models.ImportStatus",
+        "RoleEnum": "apps.accounts.models.Role",
+        "InviteStatusEnum": "apps.accounts.invites.InviteStatus",
     },
 }
+
+FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:5173")
 
 TRUSTED_PROXY_COUNT = env.int("TRUSTED_PROXY_COUNT", default=0)
 
