@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_stubs_ext import StrOrPromise
 
+from apps.core.identity import normalize_identity_number
 from apps.core.phone import normalize_pakistani_mobile
 from apps.imports.matching import normalise
 
@@ -28,7 +29,6 @@ _ROMAN = {
 _CLASS_WORDS = frozenset({"class", "grade", "std", "standard"})
 _ORDINAL = re.compile(r"^(\d+)(?:st|nd|rd|th)$")
 _DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y")
-_IDENTITY_DIGITS = 13
 _GENDERS = {
     "male": "male",
     "m": "male",
@@ -134,12 +134,7 @@ def _phone(value: str, _today: date) -> str:
 def _identity_number(value: str, _today: date) -> str:
     if not value:
         return ""
-    digits = re.sub(r"\D", "", value)
-    if len(digits) != _IDENTITY_DIGITS:
-        raise ValidationError(
-            _("Enter the 13-digit number, for example 35202-1234567-1."), code="invalid_identity"
-        )
-    return f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
+    return normalize_identity_number(value)
 
 
 def _past_date(value: str, today: date) -> str:
