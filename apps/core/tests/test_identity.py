@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from apps.core.fields import IdentityNumberField
-from apps.core.identity import normalize_identity_number
+from apps.core.identity import mask_identity_number, normalize_identity_number
 
 
 @pytest.mark.parametrize(
@@ -27,3 +27,8 @@ def test_field_normalizes_and_keeps_blank() -> None:
     assert field.to_python("") == ""
     assert field.to_python(None) is None
     assert field.blank
+
+
+def test_masks_all_but_the_check_digit() -> None:
+    assert mask_identity_number("35202-1234567-1") == "*****-*******-1"
+    assert mask_identity_number("") == ""

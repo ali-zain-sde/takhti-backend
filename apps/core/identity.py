@@ -16,3 +16,9 @@ def normalize_identity_number(value: str) -> str:
             _("Enter the 13-digit number, for example 35202-1234567-1."), code="invalid_identity"
         )
     return f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
+
+
+def mask_identity_number(value: str) -> str:
+    if not value:
+        return value
+    return f"*****-*******-{value[-1]}"
