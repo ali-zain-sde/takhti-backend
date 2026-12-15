@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Model
 
 from apps.conftest import SwitchRole
@@ -66,21 +66,21 @@ def test_a_family_lists_each_contact_phone_once() -> None:
 
 
 @pytest.mark.parametrize(
-    ("create", "field"),
+    ("create", "statement"),
     [
-        (FamilyFactory.create, "father_cnic"),
-        (StudentFactory.create, "form_b_number"),
-        (GuardianFactory.create, "cnic"),
+        (FamilyFactory.create, "UPDATE students_family SET father_cnic = %s WHERE id = %s"),
+        (StudentFactory.create, "UPDATE students_student SET form_b_number = %s WHERE id = %s"),
+        (GuardianFactory.create, "UPDATE students_guardian SET cnic = %s WHERE id = %s"),
     ],
 )
-def test_identity_numbers_are_stored_dashed(create: Callable[[], Model], field: str) -> None:
+def test_identity_numbers_are_stored_dashed(create: Callable[[], Model], statement: str) -> None:
     row = create()
-    rows = type(row)._default_manager.filter(pk=row.pk)
 
-    with pytest.raises(IntegrityError), transaction.atomic():
-        rows.update(**{field: "3520212345671"})
+    with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(statement, ["3520212345671", row.pk])
 
-    rows.update(**{field: "35202-1234567-1"})
+    with connection.cursor() as cursor:
+        cursor.execute(statement, ["35202-1234567-1", row.pk])
 
 
 def test_guardian_must_share_the_family_school() -> None:
