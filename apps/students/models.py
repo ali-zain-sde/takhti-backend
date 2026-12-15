@@ -1,8 +1,10 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.academics.models import Section
-from apps.core.fields import PakistaniMobileField
+from apps.core.fields import IdentityNumberField, PakistaniMobileField
+from apps.core.identity import IDENTITY_NUMBER_PATTERN
 from apps.core.models import BaseModel
 from apps.core.phone import PAKISTANI_MOBILE_PATTERN
 from apps.tenancy.managers import TenantManager
@@ -14,6 +16,18 @@ class Gender(models.TextChoices):
     FEMALE = "female", _("Female")
 
 
+class GuardianRelation(models.TextChoices):
+    MOTHER = "mother", _("Mother")
+    GUARDIAN = "guardian", _("Guardian")
+    GRANDPARENT = "grandparent", _("Grandparent")
+    SIBLING = "sibling", _("Sibling")
+    OTHER = "other", _("Other")
+
+
+def _identity_number_or_blank(field: str) -> models.Q:
+    return models.Q(**{field: ""}) | models.Q(**{f"{field}__regex": IDENTITY_NUMBER_PATTERN})
+
+
 class Family(BaseModel):
     organisation = models.ForeignKey(
         Organisation,
@@ -23,7 +37,7 @@ class Family(BaseModel):
     )
     father_phone = PakistaniMobileField(_("father phone"))
     father_name = models.CharField(_("father name"), max_length=150)
-    father_cnic = models.CharField(_("father CNIC"), max_length=15, blank=True)
+    father_cnic = IdentityNumberField(_("father CNIC"))
     address = models.CharField(_("address"), max_length=255, blank=True)
 
     unscoped = models.Manager["Family"]()
@@ -46,6 +60,10 @@ class Family(BaseModel):
             ),
             models.CheckConstraint(
                 condition=~models.Q(father_name=""), name="students_family_father_name_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=_identity_number_or_blank("father_cnic"),
+                name="students_family_cnic_format",
             ),
         )
 
@@ -74,7 +92,7 @@ class Student(BaseModel):
     date_of_birth = models.DateField(_("date of birth"), null=True, blank=True)
     admission_date = models.DateField(_("admission date"), null=True, blank=True)
     gender = models.CharField(_("gender"), max_length=8, choices=Gender.choices, blank=True)
-    form_b_number = models.CharField(_("Form-B number"), max_length=15, blank=True)
+    form_b_number = IdentityNumberField(_("Form-B number"))
 
     unscoped = models.Manager["Student"]()
     objects = TenantManager["Student"](tenant_field="organisation_id")
@@ -98,8 +116,75 @@ class Student(BaseModel):
                 condition=models.Q(gender__in=["", *Gender.values]),
                 name="students_student_gender_valid",
             ),
+            models.CheckConstraint(
+                condition=_identity_number_or_blank("form_b_number"),
+                name="students_student_form_b_format",
+            ),
         )
         indexes = (models.Index(fields=("organisation", "section"), name="students_section_idx"),)
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class Guardian(BaseModel):
+    organisation = models.ForeignKey(
+        Organisation,
+        on_delete=models.PROTECT,
+        related_name="guardians",
+        verbose_name=_("organisation"),
+    )
+    family = models.ForeignKey(
+        Family, on_delete=models.CASCADE, related_name="guardians", verbose_name=_("family")
+    )
+    relation = models.CharField(_("relation"), max_length=16, choices=GuardianRelation.choices)
+    full_name = models.CharField(_("full name"), max_length=150)
+    phone = PakistaniMobileField(_("phone"))
+    cnic = IdentityNumberField(_("CNIC"))
+    receives_messages = models.BooleanField(_("receives messages"), default=True)
+
+    unscoped = models.Manager["Guardian"]()
+    objects = TenantManager["Guardian"](tenant_field="organisation_id")
+
+    class Meta:
+        default_manager_name = "unscoped"
+        verbose_name = _("guardian")
+        verbose_name_plural = _("guardians")
+        ordering = ("created_at",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("family", "phone"),
+                name="students_guardian_unique_phone",
+                violation_error_message=_("This family already has a contact with this phone."),
+            ),
+            models.UniqueConstraint(
+                fields=("family",),
+                condition=models.Q(relation=GuardianRelation.MOTHER),
+                name="students_guardian_one_mother",
+                violation_error_message=_("This family already has a mother on record."),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(relation__in=GuardianRelation.values),
+                name="students_guardian_relation_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(full_name=""), name="students_guardian_name_not_blank"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(phone__regex=PAKISTANI_MOBILE_PATTERN),
+                name="students_guardian_phone_format",
+            ),
+            models.CheckConstraint(
+                condition=_identity_number_or_blank("cnic"), name="students_guardian_cnic_format"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.get_relation_display()})"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.family_id and self.family.organisation_id != self.organisation_id:
+            raise ValidationError(
+                {"family": _("This family belongs to another school.")}, code="family_mismatch"
+            )

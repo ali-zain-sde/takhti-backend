@@ -2,7 +2,7 @@ import factory
 from factory.django import DjangoModelFactory
 
 from apps.academics.tests.factories import SectionFactory
-from apps.students.models import Family, Student
+from apps.students.models import Family, Guardian, GuardianRelation, Student
 from apps.tenancy.tests.factories import OrganisationFactory
 
 
@@ -24,3 +24,14 @@ class StudentFactory(DjangoModelFactory[Student]):
     campus = factory.SelfAttribute("section.school_class.campus")
     family = factory.SubFactory(FamilyFactory, organisation=factory.SelfAttribute("..organisation"))
     full_name = factory.Sequence(lambda number: f"Student {number}")
+
+
+class GuardianFactory(DjangoModelFactory[Guardian]):
+    class Meta:
+        model = Guardian
+
+    family = factory.SubFactory(FamilyFactory)
+    organisation = factory.SelfAttribute("family.organisation")
+    relation = GuardianRelation.MOTHER
+    full_name = factory.Sequence(lambda number: f"Guardian {number}")
+    phone = factory.Sequence(lambda number: f"+92345{number:07d}")
