@@ -162,6 +162,7 @@ SPECTACULAR_SETTINGS = {
         "ImportStatusEnum": "apps.imports.models.ImportStatus",
         "RoleEnum": "apps.accounts.models.Role",
         "InviteStatusEnum": "apps.accounts.invites.InviteStatus",
+        "GenderEnum": "apps.students.models.Gender",
     },
 }
 
