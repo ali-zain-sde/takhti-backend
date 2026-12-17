@@ -3,6 +3,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.academics.models import Section
+from apps.accounts.models import User
 from apps.core.fields import IdentityNumberField, PakistaniMobileField
 from apps.core.identity import IDENTITY_NUMBER_PATTERN
 from apps.core.models import BaseModel
@@ -188,3 +189,54 @@ class Guardian(BaseModel):
             raise ValidationError(
                 {"family": _("This family belongs to another school.")}, code="family_mismatch"
             )
+
+
+class AdmissionNumberChange(BaseModel):
+    organisation = models.ForeignKey(
+        Organisation,
+        on_delete=models.PROTECT,
+        related_name="admission_number_changes",
+        verbose_name=_("organisation"),
+    )
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.PROTECT,
+        related_name="admission_number_changes",
+        verbose_name=_("student"),
+    )
+    previous_number = models.CharField(_("previous number"), max_length=20, blank=True)
+    new_number = models.CharField(_("new number"), max_length=20)
+    reason = models.CharField(_("reason"), max_length=255, blank=True)
+    changed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name=_("changed by"),
+    )
+
+    unscoped = models.Manager["AdmissionNumberChange"]()
+    objects = TenantManager["AdmissionNumberChange"](tenant_field="organisation_id")
+
+    class Meta:
+        default_manager_name = "unscoped"
+        verbose_name = _("admission number change")
+        verbose_name_plural = _("admission number changes")
+        ordering = ("-created_at",)
+        constraints = (
+            models.CheckConstraint(
+                condition=~models.Q(new_number=""),
+                name="students_admission_change_new_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(previous_number=models.F("new_number")),
+                name="students_admission_change_differs",
+            ),
+        )
+        indexes = (
+            models.Index(fields=("student", "-created_at"), name="students_admission_change_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.previous_number or '—'} → {self.new_number}"
