@@ -163,6 +163,7 @@ SPECTACULAR_SETTINGS = {
         "RoleEnum": "apps.accounts.models.Role",
         "InviteStatusEnum": "apps.accounts.invites.InviteStatus",
         "GenderEnum": "apps.students.models.Gender",
+        "GuardianRelationEnum": "apps.students.models.GuardianRelation",
     },
 }
 

@@ -2,9 +2,9 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 
-from apps.students.models import Student
+from apps.students.models import AdmissionNumberChange, Guardian, Student
 
 _NON_DIGITS = re.compile(r"\D")
 _MIN_PHONE_DIGITS = 4
@@ -31,6 +31,23 @@ def student_directory(*, filters: StudentFilters) -> QuerySet[Student]:
         students = students.filter(gender=filters.gender)
     if filters.search.strip():
         students = students.filter(_matching(filters.search.strip()))
+    return students
+
+
+def student_profiles(*, campus_id: UUID | None) -> QuerySet[Student]:
+    students = Student.objects.select_related(
+        "campus", "section__school_class", "family"
+    ).prefetch_related(
+        Prefetch("family__guardians", queryset=Guardian.objects.order_by("created_at")),
+        Prefetch(
+            "admission_number_changes",
+            queryset=AdmissionNumberChange.objects.select_related("changed_by").order_by(
+                "-created_at"
+            ),
+        ),
+    )
+    if campus_id is not None:
+        students = students.filter(campus_id=campus_id)
     return students
 
 
