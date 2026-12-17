@@ -5,7 +5,13 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import User
 from apps.audit.services import changed_fields, record_event
 from apps.core.identity import mask_identity_number
-from apps.students.models import Family, Guardian, GuardianRelation
+from apps.students.models import (
+    AdmissionNumberChange,
+    Family,
+    Guardian,
+    GuardianRelation,
+    Student,
+)
 from apps.tenancy.models import Organisation
 
 _IDENTITY_FIELDS = frozenset({"father_cnic", "cnic"})
@@ -149,6 +155,62 @@ def remove_guardian(*, guardian: Guardian, actor: User | None = None) -> None:
         ),
     )
     guardian.delete()
+
+
+@transaction.atomic
+def change_admission_number(
+    *,
+    student: Student,
+    admission_number: str,
+    reason: str = "",
+    actor: User | None = None,
+) -> Student:
+    locked = Student.unscoped.select_for_update().get(pk=student.pk)
+    previous_number = locked.admission_number
+    new_number = admission_number.strip()
+    if new_number == previous_number:
+        return locked
+    if not new_number:
+        raise ValidationError(
+            {"admission_number": _("Enter an admission number.")}, code="required"
+        )
+    _ensure_admission_number_is_free(student=locked, number=new_number)
+    locked.admission_number = new_number
+    locked.full_clean()
+    change = AdmissionNumberChange(
+        organisation_id=locked.organisation_id,
+        student=locked,
+        previous_number=previous_number,
+        new_number=new_number,
+        reason=reason.strip(),
+        changed_by=actor,
+    )
+    change.full_clean()
+    locked.save(update_fields=["admission_number", "updated_at"])
+    change.save()
+    record_event(
+        action="student.admission_number_changed",
+        actor=actor,
+        organisation_id=locked.organisation_id,
+        target=locked,
+        changes={"admission_number": [previous_number, new_number]},
+    )
+    return locked
+
+
+def _ensure_admission_number_is_free(*, student: Student, number: str) -> None:
+    taken = (
+        Student.unscoped.filter(
+            organisation_id=student.organisation_id, admission_number__iexact=number
+        )
+        .exclude(pk=student.pk)
+        .exists()
+    )
+    if taken:
+        raise ValidationError(
+            {"admission_number": _("This admission number is already in use.")},
+            code="admission_number_taken",
+        )
 
 
 def _ensure_not_the_father(*, guardian: Guardian) -> None:
