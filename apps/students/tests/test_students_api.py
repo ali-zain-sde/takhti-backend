@@ -60,6 +60,7 @@ def test_lists_students_alphabetically_with_class_and_family(section: Section) -
         "gender": "",
         "date_of_birth": None,
         "admission_date": None,
+        "status": "enrolled",
         "school_class": {"id": str(section.school_class_id), "name": "Class 5"},
         "section": {"id": str(section.pk), "name": "A"},
         "family": {"id": str(family.pk), "father_name": "Imran", "father_phone": "+923001234567"},

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from django.db.models import Prefetch, Q, QuerySet
 
-from apps.students.models import AdmissionNumberChange, Guardian, Student
+from apps.students.models import AdmissionNumberChange, Guardian, Student, StudentStatus
 
 _NON_DIGITS = re.compile(r"\D")
 _MIN_PHONE_DIGITS = 4
@@ -17,10 +17,13 @@ class StudentFilters:
     section_id: UUID | None = None
     gender: str = ""
     search: str = ""
+    status: str = StudentStatus.ENROLLED
 
 
 def student_directory(*, filters: StudentFilters) -> QuerySet[Student]:
-    students = Student.objects.select_related("section__school_class", "family")
+    students = Student.objects.select_related("section__school_class", "family").filter(
+        status=filters.status
+    )
     if filters.campus_id is not None:
         students = students.filter(campus_id=filters.campus_id)
     if filters.school_class_id is not None:
