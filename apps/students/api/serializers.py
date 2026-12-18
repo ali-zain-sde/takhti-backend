@@ -4,7 +4,14 @@ from rest_framework import serializers
 
 from apps.academics.models import SchoolClass, Section
 from apps.core.identity import mask_identity_number
-from apps.students.models import AdmissionNumberChange, Family, Gender, Guardian, Student
+from apps.students.models import (
+    AdmissionNumberChange,
+    Family,
+    Gender,
+    Guardian,
+    Student,
+    StudentStatus,
+)
 from apps.tenancy.models import Campus
 
 
@@ -13,6 +20,9 @@ class StudentFilterSerializer(serializers.Serializer[dict[str, object]]):
     section = serializers.UUIDField(required=False)
     gender = serializers.ChoiceField(choices=Gender.choices, required=False)
     search = serializers.CharField(required=False, max_length=100, trim_whitespace=True)
+    status = serializers.ChoiceField(
+        choices=StudentStatus.choices, required=False, default=StudentStatus.ENROLLED
+    )
 
 
 class StudentSectionSerializer(serializers.ModelSerializer[Section]):
@@ -50,6 +60,7 @@ class StudentListItemSerializer(serializers.ModelSerializer[Student]):
             "gender",
             "date_of_birth",
             "admission_date",
+            "status",
             "school_class",
             "section",
             "family",
@@ -77,7 +88,15 @@ class FamilyProfileSerializer(serializers.ModelSerializer[Family]):
 
     class Meta:
         model = Family
-        fields = ("id", "father_name", "father_phone", "father_cnic", "address", "guardians")
+        fields = (
+            "id",
+            "father_name",
+            "father_phone",
+            "father_cnic",
+            "father_occupation",
+            "address",
+            "guardians",
+        )
         read_only_fields = fields
 
     def get_father_cnic(self, family: Family) -> str:
@@ -116,6 +135,11 @@ class StudentProfileSerializer(serializers.ModelSerializer[Student]):
             "date_of_birth",
             "admission_date",
             "form_b_number",
+            "religion",
+            "previous_school",
+            "status",
+            "withdrawn_on",
+            "withdrawal_reason",
             "campus",
             "school_class",
             "section",
@@ -133,6 +157,36 @@ class AdmissionNumberInputSerializer(serializers.Serializer[dict[str, str]]):
     reason = serializers.CharField(
         max_length=255, required=False, allow_blank=True, default="", trim_whitespace=True
     )
+
+
+class AdmissionInputSerializer(serializers.Serializer[dict[str, object]]):
+    full_name = serializers.CharField(max_length=150)
+    section = serializers.UUIDField()
+    gender = serializers.ChoiceField(choices=Gender.choices, required=False)
+    date_of_birth = serializers.DateField(required=False, allow_null=True, default=None)
+    admission_date = serializers.DateField(required=False, allow_null=True, default=None)
+    admission_number = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, default=""
+    )
+    form_b_number = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, default=""
+    )
+    religion = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    previous_school = serializers.CharField(
+        max_length=150, required=False, allow_blank=True, default=""
+    )
+    father_phone = serializers.CharField(max_length=20)
+    father_name = serializers.CharField(max_length=150)
+    father_cnic = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    father_occupation = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
+class WithdrawalInputSerializer(serializers.Serializer[dict[str, object]]):
+    withdrawn_on = serializers.DateField()
+    reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
 
 
 def _identity_for(context: Mapping[str, object], value: str) -> str:

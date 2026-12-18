@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db.models import Prefetch, QuerySet
 
 from apps.academics.models import AcademicSession, ClassSubject, SchoolClass, Section
@@ -24,3 +26,10 @@ def class_structure(*, campus: Campus) -> QuerySet[SchoolClass]:
             ),
         )
     )
+
+
+def section_in_scope(*, section_id: UUID, campus_id: UUID | None) -> Section | None:
+    sections = Section.objects.select_related("school_class").filter(pk=section_id)
+    if campus_id is not None:
+        sections = sections.filter(school_class__campus_id=campus_id)
+    return sections.first()

@@ -74,6 +74,7 @@ def test_profile_shows_student_family_guardians_and_history(student: Student) ->
         "father_name": "Imran Khan",
         "father_phone": "+923001234567",
         "father_cnic": "35202-1234567-1",
+        "father_occupation": "",
         "address": "Model Town",
         "guardians": [
             {
